@@ -1,0 +1,30 @@
+{
+  "pages": [
+    { "path": "pages/index/index", "style": { "navigationBarTitleText": "校园服务平台" } },
+    { "path": "pages/lostfound/list", "style": { "navigationBarTitleText": "失物招领" } },
+    { "path": "pages/lostfound/detail", "style": { "navigationBarTitleText": "详情" } },
+    { "path": "pages/lostfound/publish", "style": { "navigationBarTitleText": "发布信息" } },
+    { "path": "pages/activity/list", "style": { "navigationBarTitleText": "校园活动" } },
+    { "path": "pages/activity/detail", "style": { "navigationBarTitleText": "活动详情" } },
+    { "path": "pages/timetable/timetable", "style": { "navigationBarTitleText": "我的课表" } },
+    { "path": "pages/my/my", "style": { "navigationBarTitleText": "我的" } },
+    { "path": "pages/login/login", "style": { "navigationBarTitleText": "登录" } }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "white",
+    "navigationBarBackgroundColor": "#409EFF",
+    "backgroundColor": "#f5f6f8"
+  },
+  "tabBar": {
+    "color": "#909399",
+    "selectedColor": "#409EFF",
+    "backgroundColor": "#ffffff",
+    "list": [
+      { "pagePath": "pages/index/index", "text": "首页" },
+      { "pagePath": "pages/lostfound/list", "text": "失物招领" },
+      { "pagePath": "pages/activity/list", "text": "活动" },
+      { "pagePath": "pages/timetable/timetable", "text": "课表" },
+      { "pagePath": "pages/my/my", "text": "我的" }
+    ]
+  }
+}

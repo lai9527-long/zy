@@ -1,0 +1,13 @@
+{
+  "name": "shop-server-mobile",
+  "version": "1.0.0",
+  "description": "实验十一：复用实验六 Express 后端并扩展移动端接口",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  }
+}

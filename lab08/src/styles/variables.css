@@ -1,0 +1,27 @@
+/* 全局主题变量 —— 所有页面禁止硬编码颜色，统一从这里取值 */
+:root {
+  /* 主题色 */
+  --primary-color: #409eff;
+  --success-color: #67c23a;
+  --warning-color: #e6a23c;
+  --danger-color: #f56c6c;
+  --info-color: #909399;
+
+  /* 文字色 */
+  --text-primary: #303133;
+  --text-regular: #606266;
+  --text-secondary: #909399;
+
+  /* 边框与背景 */
+  --border-color: #dcdfe6;
+  --bg-page: #f0f2f5;
+  --bg-card: #ffffff;
+  --bg-sidebar: #304156;
+  --bg-sidebar-active: #263445;
+  --text-sidebar: #bfcbd9;
+
+  /* 统一间距 */
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+}

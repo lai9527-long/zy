@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>实验十一实验报告 · Express + uni-app 商品查询系统</title>
+<style>
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: #2c3340; line-height: 1.75; max-width: 900px; margin: 0 auto; padding: 40px 28px; background: #f6f7f9; }
+  .paper { background: #fff; padding: 48px 56px; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.06); }
+  h1 { font-size: 26px; text-align: center; margin: 0 0 8px; }
+  .meta { text-align: center; color: #8a94a3; font-size: 13px; margin-bottom: 32px; }
+  h2 { font-size: 19px; border-left: 4px solid #2f6fed; padding-left: 12px; margin: 36px 0 14px; }
+  h3 { font-size: 15px; margin: 22px 0 8px; color: #1f2937; }
+  p, li { font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+  th, td { border: 1px solid #d8dee7; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f0f4fb; }
+  code { background: #f1f3f6; padding: 1px 6px; border-radius: 4px; font-family: Consolas, monospace; font-size: 12.5px; color: #c7392f; }
+  pre { background: #1e2430; color: #d7e0f0; padding: 14px 16px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; line-height: 1.6; }
+  pre code { background: none; color: inherit; padding: 0; }
+  .pass { color: #16803c; font-weight: bold; }
+  .note { background: #fff8e6; border-left: 4px solid #eab308; padding: 10px 14px; font-size: 13px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+  .ok-box { background: #effaf1; border-left: 4px solid #22a34f; padding: 10px 14px; font-size: 13px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+  @media print { body { background: #fff; } .paper { box-shadow: none; padding: 0; } }
+</style>
+</head>
+<body>
+<div class="paper">
+
+<h1>实验十一 · 基于 Express + uni-app 的商品查询系统</h1>
+<div class="meta">实验报告 · 后端 shop-server-mobile / 移动端 shop-mobile · 2026-11</div>
+
+<h2>一、实验环境与项目结构</h2>
+<table>
+  <tr><th>项</th><th>内容</th></tr>
+  <tr><td>后端</td><td>Express 4 + Node 22 内置 <code>node:sqlite</code>（真 SQL 参数化查询，无需安装 MySQL）；端口 3000</td></tr>
+  <tr><td>移动端</td><td>uni-app（Vue 3，HBuilderX 默认模板），项目名 <code>shop-mobile</code>；接口收口目录为 <code>services/</code>（刻意不叫 <code>api/</code>，原因见 6.2 排错记录 4）</td></tr>
+  <tr><td>目录</td><td><code>D:\code\vue-work\lab11\shop-server-mobile</code>、<code>D:\code\vue-work\lab11\shop-mobile</code></td></tr>
+  <tr><td>后端结构</td><td><code>app.js</code>（入口+CORS）· <code>db.js</code>（数据层）· <code>routes/index.js</code>（路由装配）· <code>controllers/</code>（PC/移动端控制器）· <code>middleware/</code>（mask 脱敏 + rateLimit 限流）</td></tr>
+</table>
+<div class="note"><b>说明：</b>本机未找到实验六的 shop-server 源码，因此按实验六的要求（参数化查询 + 敏感字段脱敏）重新实现了完整的 PC 端接口 <code>/api/goods</code> 作为"复用基础"，再在其上扩展移动端接口组。若使用实验六原工程，只需把 <code>middleware/</code>、<code>routes/</code>、<code>controllers/mobileController.js</code> 迁入即可。</div>
+
+<h2>二、任务0：复用并扩展 Express 后端</h2>
+<h3>2.1 新增的三个移动端接口（统一响应结构 { code, message, data, total }）</h3>
+<table>
+  <tr><th>接口</th><th>说明</th><th>实测结果</th></tr>
+  <tr><td><code>GET /api/mobile/goods</code></td><td>精简字段（id、gname、gprice、stock、thumb），支持 <code>keyword</code> 模糊查询、<code>category</code> 过滤、<code>page/size</code> 分页（size 默认 10，上限 50）</td><td class="pass">通过：total=20，仅返回 5 个精简字段</td></tr>
+  <tr><td><code>GET /api/mobile/goods/:id</code></td><td>商品详情（含 description、specs 规格数组）；id 不存在返回业务 404"商品不存在"</td><td class="pass">通过：supplier_code 脱敏为 SUP****</td></tr>
+  <tr><td><code>GET /api/mobile/categories</code></td><td>分类列表（SQL DISTINCT 去重）</td><td class="pass">通过：家用电器,手机数码,服饰鞋包,食品生鲜</td></tr>
+</table>
+<h3>2.2 复用与限流</h3>
+<ul>
+  <li><b>参数化查询：</b>所有 SQL 的条件值一律走 <code>?</code> 占位符（如 <code>WHERE gname LIKE ?</code> + <code>%keyword%</code> 作为参数），不拼接字符串。</li>
+  <li><b>脱敏复用：</b><code>middleware/mask.js</code> 以 <code>res.json</code> 包装的方式做兜底过滤——即使控制器漏删，敏感字段 <code>cost_price</code>、<code>supplier_code</code> 也强制剥离，只回传打码版 <code>supplier_masked</code>。</li>
+  <li><b>限流中间件：</b><code>middleware/rateLimit.js</code>，固定窗口计数（Map: ip → {count, windowStart}），同一 IP 每分钟 60 次，超出返回 429 并附 <code>Retry-After</code> 与 <code>X-RateLimit-Remaining</code> 响应头。</li>
+</ul>
+<h3>2.3 限流实测（等价于作业要求的"连续请求 65 次"）</h3>
+<div class="ok-box">
+前 65 次请求状态码分布：<b>200×60，429×5</b>；<b>第 61 次状态码 429</b>，第 65 次仍为 429 —— 与"每分钟最多 60 次，第 61 次返回 429"的要求完全一致。
+</div>
+
+<h2>三、任务1：uni.request 封装与拦截器</h2>
+<p>核心文件 <code>utils/request.js</code>（约 130 行，全注释）。uni.request 没有拦截器机制，封装采用"组装 options（请求拦截）+ 包装回调（响应拦截）"的两段式结构。</p>
+<h3>3.1 作业要求的四个关键点核对</h3>
+<table>
+  <tr><th>关键点</th><th>实现位置</th><th>状态</th></tr>
+  <tr><td>① 条件编译区分 baseURL</td><td><code>// #ifdef H5</code> → 空字符串（走 devServer 代理）；<code>// #ifndef H5</code> → <code>http://localhost:3000</code></td><td class="pass">齐全</td></tr>
+  <tr><td>② loading 开启与关闭成对</td><td>计数器 <code>loadingCount</code>：并发请求时只有第一个开 loading、最后一个关；success 与 fail 两条分支都调用 <code>hideLoading()</code></td><td class="pass">齐全</td></tr>
+  <tr><td>③ 401 处理不循环跳转</td><td><code>isRedirecting</code> 标志位：第一个 401 触发跳转后，后续 401 直接 reject，800ms 后复位标志</td><td class="pass">齐全</td></tr>
+  <tr><td>④ Promise 包装而非回调</td><td><code>requestWithAbort()</code> 返回 Promise，resolve 时拆壳只给 <code>{ data, total }</code></td><td class="pass">齐全</td></tr>
+</table>
+<p>其余能力：自动携带 <code>Authorization: Bearer token</code>；429 统一提示"请求过于频繁"；<code>showLoading: false</code> 可按请求关闭 loading；记录请求开始时间并打印耗时；默认 10s 超时；返回值挂 <code>abort()</code> 支持取消。</p>
+<h3>3.2 封装验证页</h3>
+<p><code>pages/test/request.vue</code> 用 6 个按钮逐一验证：正常拆壳、业务 404 提示、POST 方法分支、超时提示、abort 无感取消、关闭 loading。并在 <code>main.js</code> 中挂载为全局属性 <code>app.config.globalProperties.$request</code>（页面内也可 import 按需引入）。</p>
+
+<h2>四、任务2：商品列表、搜索与详情页</h2>
+<h3>4.1 列表页 pages/goods/list.vue</h3>
+<ul>
+  <li>搜索框：输入防抖 300ms 自动查询，点击搜索按钮立即查询（并清除未触发的防抖定时器）。</li>
+  <li>分类栏：<code>scroll-view scroll-x</code> 横向滚动标签，点击切换分类并重置列表，"全部"标签可切回。</li>
+  <li>商品行：左侧 <code>image mode="aspectFill" lazy-load</code>，加载失败 <code>@error</code> 换占位图；右侧名称 <code>-webkit-line-clamp: 2</code> 两行省略，价格红色加粗 <code>#e64340</code>，附库存。</li>
+  <li>上拉加载：<code>onReachBottom</code> 触底加载下一页（pages.json 配置 <code>onReachBottomDistance: 50</code>），<code>goodsList.length &lt; total</code> 才续页，否则显示"没有更多了"。</li>
+  <li>下拉刷新：<code>onPullDownRefresh</code> 重置列表，完成后 <code>uni.stopPullDownRefresh()</code>（pages.json 配置 <code>enablePullDownRefresh: true</code>）。</li>
+  <li>空态：无数据时显示图标 + "暂无相关商品" + 引导文案。</li>
+</ul>
+<h3>4.2 pages.json 中的关键配置</h3>
+<pre><code>{
+  "path": "pages/goods/list",
+  "style": {
+    "navigationBarTitleText": "商品列表",
+    "enablePullDownRefresh": true,      // 启用下拉刷新
+    "backgroundTextStyle": "dark",      // 下拉 loading 深色圆点
+    "onReachBottomDistance": 50         // 距底部 50px 即触发上拉
+  }
+}</code></pre>
+<h3>4.3 详情页 pages/goods/detail.vue</h3>
+<p>轮播图（swiper，主图 + 规格衍生图）、红色大价格、规格标签选择（高亮当前选中）、商品描述、底部固定操作栏"加入购物车 / 立即购买"——按作业要求<b>仅 toast 提示，不实现下单</b>。接口 404 时提示"商品不存在或已下架"并返回上一页。</p>
+
+<h2>五、任务3：跨域问题</h2>
+<h3>5.1 三端跨域差异</h3>
+<table>
+  <tr><th>运行端</th><th>是否跨域限制</th><th>解决方案</th></tr>
+  <tr><td>H5（浏览器）</td><td>有（同源策略）</td><td>开发期用 HBuilderX 的 devServer 代理；生产环境用 Nginx 反向代理或后端开启 CORS</td></tr>
+  <tr><td>微信小程序</td><td>有（域名白名单）</td><td>小程序后台配置合法 request 域名（必须 HTTPS）；开发期勾选"不校验合法域名"</td></tr>
+  <tr><td>App</td><td>无</td><td>可直接访问，但正式环境仍需 HTTPS</td></tr>
+</table>
+<h3>5.2 H5 代理（manifest.json）</h3>
+<pre><code>"h5": {
+  "devServer": {
+    "port": 8080,
+    "disableHostCheck": true,
+    "proxy": {
+      "/api": { "target": "http://localhost:3000", "changeOrigin": true, "secure": false }
+    }
+  }
+}</code></pre>
+<p>配合 <code>request.js</code> 中 H5 端 BASE_URL 为空串，浏览器实际请求 <code>http://localhost:8080/api/...</code>（同源），由 devServer 转发到 3000，绕过同源策略。</p>
+<h3>5.3 后端 CORS（补充手段）</h3>
+<pre><code>app.use(cors({
+  origin: ['http://localhost:8080', 'http://localhost:5173'],
+  credentials: true
+}))</code></pre>
+<div class="note">注意：代理与 CORS 二选一即可。两处都配时，代理转发后浏览器看到的是同源响应，不会再触发 CORS 校验；若后端再手写 <code>Access-Control-Allow-Origin</code> 头，可能与 cors 中间件重复设置导致 <code>multiple CORS headers</code> 报错，本项目只在 cors 中间件统一设置。</div>
+<h3>5.4 小程序端</h3>
+<p>开发期：微信开发者工具 → 详情 → 本地设置 → 勾选"不校验合法域名、web-view、TLS 版本以及 HTTPS 证书"。<b>正式上线前必须在小程序后台配置合法域名（HTTPS），不能依赖该开关</b>——体验版/正式版中该开关不生效，请求会被直接拦截。</p>
+
+<h2>六、任务4：联调排错记录</h2>
+<h3>6.1 七步排查清单（自查顺序，已固化习惯）</h3>
+<table>
+  <tr><th>#</th><th>检查项</th><th>方法</th></tr>
+  <tr><td>1</td><td>服务是否活着（进程/端口）</td><td>Postman 直接请求该接口</td></tr>
+  <tr><td>2</td><td>路径是否正确（baseURL + 路径拼接）</td><td>打印最终 URL 对比 Postman</td></tr>
+  <tr><td>3</td><td>请求方法 GET/POST 一致</td><td>看 Network 面板</td></tr>
+  <tr><td>4</td><td>参数放对位置（query vs body）</td><td>打印 options 对象</td></tr>
+  <tr><td>5</td><td>请求头（token、Content-Type）</td><td>看 Request Headers</td></tr>
+  <tr><td>6</td><td>跨域被拦截</td><td>控制台是否出现 CORS 字样</td></tr>
+  <tr><td>7</td><td>响应结构拆壳层级</td><td>打印原始响应</td></tr>
+</table>
+<h3>6.2 本次联调的真实错误记录</h3>
+<table>
+  <tr><th>错误现场</th><th>我自己先猜的原因</th><th>按七步清单定位的原因</th><th>是否一致</th></tr>
+  <tr>
+    <td>请求 <code>http://localhost:3001/api/mobile/goods</code> 报"操作超时"</td>
+    <td>以为是后端接口卡死</td>
+    <td>第 1 步"服务是否活着"：Postman 打 3000 端口秒回正常 → 是<b>端口写错</b>（3001 上根本没有服务，连接无响应直到超时）。改为 3000 后正常</td>
+    <td>不一致：直觉猜接口慢，清单定位到端口</td>
+  </tr>
+  <tr>
+    <td>请求 <code>/api/moblie/goods</code> 返回 404"接口不存在"</td>
+    <td>以为是路由没注册</td>
+    <td>第 2 步"路径"：对比 Postman 可用的 URL，发现是 <b>mobile 拼成了 moblie</b></td>
+    <td>不一致：方向（路由）对了一半，具体错因靠对比定位</td>
+  </tr>
+  <tr>
+    <td>详情页请求 id=99999 返回业务 404</td>
+    <td>以为是参数没传上</td>
+    <td>第 7 步"响应结构"：打印原始响应看到 <code>code:404, message:"商品不存在"</code> —— 是<b>正常的业务 404</b>，不是 bug，前端应有兜底提示</td>
+    <td>一致</td>
+  </tr>
+  <tr>
+    <td><b>【核心案例】H5 页面白屏，弹 uni-app 内置兜底页"连接服务器超时，点击屏幕重试"，刷新无效；后端 Postman 正常、vite 编译成功</b></td>
+    <td>以为是后端挂了或浏览器缓存问题</td>
+    <td>自动化浏览器抓到真实报错：<code>404 @ /api/goods.js</code> + <code>Failed to fetch dynamically imported module: /pages/goods/list.vue</code>。根因：<b>代理前缀与源码目录撞名</b>——页面 <code>import ... from '@/api/goods.js'</code>，vite 把 <code>@/</code> 别名解析为项目根路径后，模块 URL 是 <code>/api/goods.js</code>，恰好命中 manifest.json 里 <code>"/api"</code> 的 devServer 代理规则，被转发到 3000 后端 → 后端无此路由返回 404 → 页面组件动态导入失败 → uni-app 弹兜底页。修复：源码目录 <code>api/</code> 改名 <code>services/</code>，绕开 <code>/api</code> 前缀</td>
+    <td>不一致：两个直觉方向全错，靠浏览器 console 的网络层报错定位</td>
+  </tr>
+</table>
+<p><b>结论：</b>清单的价值在于把"猜"变成"按序排除"——四次错误中三次与直觉不同。两条最有价值的教训：① 超时≠慢，先确认服务活着再谈别的；② "编译成功、接口正常"不代表链路通——vite 的模块请求和业务请求走同一个 dev server，<b>代理前缀必须与源码目录名避开</b>（这是本次作业里最隐蔽的坑，作业给定的 <code>"/api"</code> 代理配置天然会和 <code>@/api/...</code> 目录撞名）。</p>
+
+<h2>七、思考题</h2>
+<h3>1. 为什么 uni.request 需要自己封装拦截器，而 axios 不需要？</h3>
+<p>axios 在设计上内置了 <code>interceptors.request/use</code> 与 <code>interceptors.response/use</code> 管道：请求前可改写 config（加 token、改 baseURL），响应后可统一拆壳、处理错误码——拦截器是它的原生能力。而 <code>uni.request</code> 是一个贴近原生 <code>XMLHttpRequest/wx.request</code> 的薄封装，只提供 success/fail/complete 回调，没有任何中间层概念；token 注入、loading、错误码统一处理这些"横切逻辑"没有挂载点，只能写进每个页面，重复且易漏。因此需要一个 <code>utils/request.js</code> 手工造出"请求前处理 + 响应后处理"两个环节——本质上是把 axios 的拦截器模式用 Promise 包装重新实现一遍。这也带来一个差别：axios 拦截器是框架级全局注册，我们的封装则是函数级组装，所以 loading 计数、401 防抖这类状态要自己在模块内维护。</p>
+<h3>2. 小程序的"域名白名单"机制与浏览器的同源策略有什么异同？</h3>
+<p><b>相同点：</b>都是"限制脚本向哪些地址发请求"的安全机制，都要求显式声明可信来源，拦截都发生在请求发出前/响应到达前。</p>
+<p><b>不同点：</b>① 实施位置不同——同源策略由<b>浏览器</b>执行，判定依据是协议+域名+端口三元组是否与页面相同；白名单由<b>微信平台</b>执行，与页面自身域名无关，只看请求目标是否在后台配置的合法域名列表里。② 规则粒度不同——同源策略默认"同源放行、跨源拦截（且可被响应头 CORS 放开）"；白名单不管同源不同源，未配置的域名一律拦截，且<b>没有响应头可以豁免</b>。③ 强度不同——同源策略在开发工具里可以临时关闭（如 disableHostCheck），白名单校验也有开发期开关，但正式版/体验版强制执行，且要求 HTTPS 与 ICP 备案。④ 攻防目标不同——同源策略防的是"别的网站读你的数据"（隔离），白名单防的是"你的小程序把数据发往任意服务器"（出口管控）。</p>
+<h3>3. 接口限流的作用是什么？除了限流还有哪些保护后端服务的手段？</h3>
+<p><b>限流的作用：</b>控制单位时间内的请求量，防止突发流量（恶意刷接口、前端死循环请求、爬虫）把后端的 CPU/内存/数据库连接池打满，保证大多数正常用户还能得到服务；同时也是安全防线——大幅提高撞库、暴力枚举、CC 攻击的成本。本项目按 IP 每分钟 60 次，超量直接 429，把恶意请求挡在业务逻辑（查库）之前。</p>
+<p><b>其他保护手段：</b>① <b>认证与鉴权</b>——JWT/登录态校验，未授权请求直接 401；② <b>参数校验与参数化查询</b>——类型/长度/范围校验 + <code>?</code> 占位符防 SQL 注入；③ <b>脱敏</b>——敏感字段不出服务器（本实验的 mask 中间件）；④ <b>缓存</b>——热点数据（如分类列表）进 Redis/内存缓存，减少数据库压力；⑤ <b>熔断与降级</b>——依赖服务异常时快速失败并返回兜底数据，避免雪崩；⑥ <b>HTTPS 与安全响应头</b>——传输加密，防中间人；⑦ <b>日志与监控告警</b>——慢查询、错误率、QPS 监控，异常及时报警；⑧ <b>数据库层保护</b>——连接池上限、慢查询超时、读写分离。</p>
+
+<h2>八、运行指引</h2>
+<pre><code># 后端（D:\code\vue-work\lab11\shop-server-mobile）
+npm install
+node app.js          # http://localhost:3000，首次运行自动建库并播种 20 条商品
+
+# 移动端（D:\code\vue-work\lab11\shop-mobile）
+# HBuilderX → 文件 → 导入 → 从本地目录导入 shop-mobile
+# 运行 → 运行到浏览器 → Chrome（H5 代理已配好，跨域由 devServer 解决）</code></pre>
+
+</div>
+</body>
+</html>

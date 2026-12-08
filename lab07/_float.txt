@@ -1,0 +1,10 @@
+(1.005).toFixed(2)      = "1.00"
+(1.015).toFixed(2)      = "1.01"
+(8.005).toFixed(2)      = "8.01"
+(0.005).toFixed(2)      = "0.01"
+(1e20).toFixed(2)       = "100000000000000000000.00"
+(1e21).toFixed(2)       = "1e+21"
+(1234567890123456).toFixed(2) = "1234567890123456.00"
+Number.MAX_SAFE_INTEGER = 9007199254740991
+(1234.5).toLocaleString('en-US', {minimumFractionDigits:2}) = "1,234.50"
+(1234.5).toLocaleString('de-DE', {minimumFractionDigits:2}) = "1.234,50"

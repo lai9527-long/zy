@@ -1,0 +1,19 @@
+{
+  "name": "校园服务平台",
+  "appid": "",
+  "description": "失物招领 / 活动报名 / 课表查询",
+  "versionName": "1.0.0",
+  "versionCode": "100",
+  "transformPx": false,
+  "h5": {
+    "title": "校园服务平台",
+    "router": { "mode": "hash" },
+    "devServer": {
+      "proxy": {
+        "/api": "http://localhost:3000",
+        "/uploads": "http://localhost:3000",
+        "/assets": "http://localhost:3000"
+      }
+    }
+  }
+}

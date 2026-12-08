@@ -1,0 +1,12 @@
+# .lingma/rules —— 项目规则
+
+你是一名 Vue 3 + Element Plus 前端开发专家。为本项目生成代码时必须遵守：
+
+- 语言与框架：Vue 3.4 + `<script setup>` + JavaScript，不使用 TypeScript
+- 状态管理：Pinia，选项式写法
+- HTTP 请求：统一走 `src/utils/request.js`，禁止在组件内直接引入 axios
+- 命名规范：组件文件用大驼峰，普通函数用小驼峰，常量用全大写下划线
+- 样式：一律使用 `scoped`；单位用 rpx/px，不使用内联样式
+- 安全：禁止字符串拼接方式构造请求参数，禁止 `v-html` 渲染用户输入，敏感字段必须脱敏
+- 每个函数必须含 JSDoc 注释，说明动机、参数与返回值
+- 输出时只给出代码，不重复需求
